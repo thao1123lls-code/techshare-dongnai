@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TechShareAgent.exe (WinPE RAM Disk X:\) — Giả lập Trạm PXE / USB</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body id="kioskBody" class="bg-slate-950 text-slate-100 min-h-screen transition-colors duration-500 p-6">
+  <div class="max-w-3xl mx-auto">
+    <div class="flex items-center justify-between mb-6 border-b border-slate-800 pb-4">
+      <div>
+        <div class="text-xs font-mono text-sky-400">WINPE RAM DISK (DRIVE X:\) • TECHSHAREAGENT.EXE</div>
+        <h1 class="text-xl font-bold">Môi trường Thực thi Máy trạm (LAN PXE / USB Tự hành)</h1>
+      </div>
+      <a href="/" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg">← Mở Master Dashboard</a>
+    </div>
+
+    <!-- Cấu hình phần cứng giả lập của máy trạm -->
+    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 mb-5">
+      <div class="text-sm font-semibold text-sky-300 mb-3">1. Chọn kịch bản phần cứng máy trạm đang kiểm định</div>
+      <div class="grid sm:grid-cols-3 gap-3">
+        <button onclick="setPreset('A')" id="btnA" class="preset-btn border-2 border-emerald-500 bg-emerald-950/50 p-3 rounded-xl text-left">
+          <div class="font-bold text-emerald-400 text-sm">Kịch bản Hạng A</div>
+          <div class="text-xs text-slate-300 mt-1">i5 Gen 8 • 8GB RAM • SSD 256GB • Pin chai 18%</div>
+        </button>
+        <button onclick="setPreset('B')" id="btnB" class="preset-btn border border-slate-700 bg-slate-800/60 p-3 rounded-xl text-left">
+          <div class="font-bold text-amber-400 text-sm">Kịch bản Hạng B</div>
+          <div class="text-xs text-slate-300 mt-1">i3 Gen 8 • 4GB RAM • HDD 500GB • Pin chai 55%</div>
+        </button>
+        <button onclick="setPreset('C')" id="btnC" class="preset-btn border border-slate-700 bg-slate-800/60 p-3 rounded-xl text-left">
+          <div class="font-bold text-rose-400 text-sm">Kịch bản Hạng C</div>
+          <div class="text-xs text-slate-300 mt-1">Bad Sector nặng • Màn hình sọc vỡ (E-Waste)</div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Hai chế độ hoạt động theo Sơ đồ kỹ thuật -->
+    <div class="grid md:grid-cols-2 gap-5 mb-5">
+      <!-- Phương án A: LAN PXE -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5">
+        <div class="text-xs font-mono text-sky-400 mb-1">PHƯƠNG ÁN A • 100% OFFLINE LAN</div>
+        <h2 class="font-bold text-lg mb-2">Mạng LAN PXE (Kết nối Master)</h2>
+        <p class="text-xs text-slate-400 mb-4">Kết nối Socket.IO về Trạm Master, nhận Mã PIN và chờ lệnh 1-Click từ Kỹ thuật viên.</p>
+        <button onclick="connectPxe()" id="btnConnectPxe" class="w-full py-2.5 bg-sky-600 hover:bg-sky-500 rounded-xl font-semibold text-sm">
+          🔌 Kết nối vào Trạm Master (Boot LAN)
+        </button>
+        <div id="pinBox" class="hidden mt-4 bg-slate-950 border border-sky-500/50 rounded-xl p-4 text-center">
+          <div class="text-xs text-slate-400">MÃ PIN ĐỊNH DANH TRẠM MÁY</div>
+          <div id="pinValue" class="text-3xl font-mono font-bold tracking-widest text-sky-400 my-1">------</div>
+          <div id="pxeStatus" class="text-xs text-emerald-400">ONLINE — Đang chờ lệnh 1-Click từ Master Dashboard...</div>
+        </div>
+      </div>
+
+      <!-- Phương án B: USB Tự hành -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5">
+        <div class="text-xs font-mono text-amber-400 mb-1">PHƯƠNG ÁN B • STANDALONE AUTO-WIPE</div>
+        <h2 class="font-bold text-lg mb-2">USB Tự hành Thông minh</h2>
+        <p class="text-xs text-slate-400 mb-4">Tự động khóa phân vùng TECHSHARE_LOGS, đổi màn hình VÀNG CAM và xuất file JSON sau khi hoàn tất.</p>
+        <input id="usbDeviceId" type="text" value="TS-DN-2026-005" placeholder="Mã thiết bị (VD: TS-DN-2026-005)" class="w-full mb-3 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+        <button onclick="runUsbAutoWipe()" class="w-full py-2.5 bg-amber-600 hover:bg-amber-500 rounded-xl font-semibold text-sm text-white">
+          ⚡ Chạy USB Tự hành (Plug-and-Forget)
+        </button>
+      </div>
+    </div>
+
+    <!-- Bộ lọc Failsafe & Console tiến độ -->
+    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-3">
+        <div class="text-sm font-bold">🛡️ Bộ lọc An toàn Failsafe & Nhật ký Thực thi NIST SP 800-88</div>
+        <span id="progressText" class="font-mono text-sm text-sky-400">0%</span>
+      </div>
+      <div class="w-full bg-slate-800 rounded-full h-3 mb-4 overflow-hidden">
+        <div id="progressBar" class="bg-sky-500 h-3 rounded-full transition-all duration-300" style="width: 0%"></div>
+      </div>
+      <div class="grid sm:grid-cols-3 gap-2 mb-4 text-xs font-mono">
+        <div class="bg-slate-950 border border-emerald-500/40 rounded-lg p-2.5">
+          <div class="text-emerald-400 font-bold">🔒 X:\ (WinPE RAM)</div>
+          <div class="text-slate-400">PROTECTED_LOCKED</div>
+        </div>
+        <div class="bg-slate-950 border border-emerald-500/40 rounded-lg p-2.5">
+          <div class="text-emerald-400 font-bold">🔒 E:\ TECHSHARE_LOGS</div>
+          <div class="text-slate-400">PROTECTED_LOCKED</div>
+        </div>
+        <div class="bg-slate-950 border border-amber-500/40 rounded-lg p-2.5">
+          <div class="text-amber-400 font-bold">🎯 C:\ Internal Storage</div>
+          <div class="text-slate-400">TARGET_NIST_WIPE</div>
+        </div>
+      </div>
+      <pre id="consoleLog" class="bg-black/80 border border-slate-800 rounded-xl p-4 text-xs font-mono text-emerald-300 h-52 overflow-y-auto">[SYSTEM] WinPE Kernel nạp hoàn toàn vào RAM (Drive X:\). Sẵn sàng kết nối...</pre>
+    </div>
+  </div>
+
+  <script>
+    const PRESETS = {
+      A: { cpu: 'Intel Core i5-8365U', cpuPass: true, ramGb: 8, storageType: 'SSD', storageGb: 256, diskHealth: 'Good', batteryWear: 18, mainboardOk: true, screenOk: true },
+      B: { cpu: 'Intel Core i3-8130U', cpuPass: true, ramGb: 4, storageType: 'HDD', storageGb: 500, diskHealth: 'Good', batteryWear: 55, mainboardOk: true, screenOk: true },
+      C: { cpu: 'Intel Core 2 Duo', cpuPass: false, ramGb: 2, storageType: 'HDD', storageGb: 160, diskHealth: 'Bad', batteryWear: 85, mainboardOk: true, screenOk: false }
+    };
+    const DISKS = [
+      { mount: 'X:', type: 'RAMDISK', label: 'WinPE_RAM' },
+      { mount: 'E:', type: 'USB', label: 'TECHSHARE_LOGS' },
+      { mount: 'C:', type: 'FIXED_INTERNAL', label: 'Fixed_Internal_Storage' }
+    ];
+
+    let currentPreset = 'A';
+    let socket = null;
+
+    function log(msg) {
+      const el = document.getElementById('consoleLog');
+      el.textContent += `\n[${new Date().toLocaleTimeString('vi-VN')}] ${msg}`;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function setPreset(p) {
+      currentPreset = p;
+      ['A', 'B', 'C'].forEach(k => {
+        const b = document.getElementById('btn' + k);
+        b.className = k === p
+          ? 'preset-btn border-2 border-sky-400 bg-sky-950/60 p-3 rounded-xl text-left'
+          : 'preset-btn border border-slate-700 bg-slate-800/60 p-3 rounded-xl text-left';
+      });
+      log(`Đã chọn kịch bản phần cứng máy trạm: Hạng ${p}`);
+    }
+
+    function setProgress(pct) {
+      document.getElementById('progressBar').style.width = pct + '%';
+      document.getElementById('progressText').textContent = pct + '%';
+    }
+
+    function connectPxe() {
+      if (socket) socket.disconnect();
+      socket = io();
+      socket.on('connect', () => {
+        log('Đã kết nối Socket.IO tới Trạm Master Server.');
+        socket.emit('agent:register', {
+          hostname: `WINPE-DNTU-${Math.floor(10 + Math.random() * 89)}`,
+          ip: `192.168.10.${Math.floor(20 + Math.random() * 180)}`
+        });
+      });
+
+      socket.on('agent:registered', (info) => {
+        document.getElementById('pinBox').classList.remove('hidden');
+        document.getElementById('pinValue').textContent = info.pin;
+        log(`Đăng ký thành công! Host: ${info.hostname} (${info.ip}) — MÃ PIN: ${info.pin}`);
+      });
+
+      socket.on('agent:command', async (cmd) => {
+        log(`>>> NHẬN LỆNH 1-CLICK TỪ MASTER: ${cmd.command} cho mã ${cmd.deviceId} (${cmd.method})`);
+        document.getElementById('pxeStatus').textContent = `ĐANG XỬ LÝ ${cmd.deviceId}...`;
+        await executeDiagnosticAndWipe(cmd.deviceId, cmd.method, true);
+      });
+
+      socket.on('agent:result', (res) => {
+        log(`<<< MASTER XÁC NHẬN HOÀN TẤT: Hạng ${res.grade} (${res.badge}) | SHA-256: ${res.sha256}`);
+        document.getElementById('pxeStatus').textContent = `HOÀN TẤT: HẠNG ${res.grade} (${res.badge})`;
+        applyScreenColor(res.grade);
+      });
+    }
+
+    function applyScreenColor(grade) {
+      const body = document.getElementById('kioskBody');
+      body.classList.remove('bg-slate-950', 'bg-amber-900', 'bg-emerald-950', 'bg-rose-950');
+      if (grade === 'WIPING') body.classList.add('bg-amber-900');
+      else if (grade === 'A') body.classList.add('bg-emerald-950');
+      else if (grade === 'B') body.classList.add('bg-amber-900');
+      else if (grade === 'C') body.classList.add('bg-rose-950');
+      else body.classList.add('bg-slate-950');
+    }
+
+    async function executeDiagnosticAndWipe(deviceId, method, isPxe) {
+      applyScreenColor('WIPING');
+      const steps = [
+        [15, 'Kích hoạt Bộ lọc Failsafe: Khóa X:\\ (RAM) & TECHSHARE_LOGS'],
+        [35, 'Đo Benchmark CPU, RAM, S.M.A.R.T ổ cứng và độ chai Pin'],
+        [60, `Thực thi xóa dữ liệu chuẩn NIST SP 800-88 (${method}) trên C:\\`],
+        [85, 'Xác minh sector (Verify Pass) & tính mã băm SHA-256'],
+        [100, 'Hoàn tất quy trình kiểm định & xóa dữ liệu']
+      ];
+
+      for (const [pct, stage] of steps) {
+        setProgress(pct);
+        log(stage);
+        if (isPxe && socket) {
+          socket.emit('agent:progress', { progress: pct, stage, log: stage });
+        }
+        await new Promise(r => setTimeout(r, 650));
+      }
+
+      const hw = PRESETS[currentPreset];
+      if (isPxe && socket) {
+        socket.emit('agent:complete', {
+          deviceId,
+          method,
+          disks: DISKS,
+          hardware: hw,
+          nistSuccess: currentPreset !== 'C'
+        });
+      } else {
+        // Phương án B: Xuất file JSON để người dùng nạp vào Master
+        applyScreenColor(currentPreset);
+        const usbPayload = {
+          source: 'TECHSHARE_USB_AUTO_WIPE_V2',
+          volumeLabel: 'TECHSHARE_LOGS',
+          exportedAt: new Date().toISOString(),
+          records: [{
+            deviceId,
+            mode: 'USB_AUTO',
+            method,
+            technician: 'USB Tự hành Kiosk - TechShare',
+            disks: DISKS,
+            nistSuccess: currentPreset !== 'C',
+            hardware: hw
+          }]
+        };
+        const blob = new Blob([JSON.stringify(usbPayload, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `TECHSHARE_LOGS_${deviceId}.json`;
+        a.click();
+        log(`Đã lưu file log vào USB (Tải xuống: TECHSHARE_LOGS_${deviceId}.json). Hãy nạp file này vào Tab Trung tâm Kỹ thuật -> Phương án B!`);
+      }
+    }
+
+    function runUsbAutoWipe() {
+      const deviceId = document.getElementById('usbDeviceId').value.trim() || 'TS-DN-2026-005';
+      log(`=== BẮT ĐẦU PHƯƠNG ÁN B (USB TỰ HÀNH) CHO ${deviceId} ===`);
+      executeDiagnosticAndWipe(deviceId, 'Clear (0x00 Full Pass) + Verify', false);
+    }
+  </script>
+</body>
+</html>

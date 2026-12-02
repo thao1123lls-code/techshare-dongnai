@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tra cứu Minh bạch Thiết bị — TechShare Đồng Nai</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <header class="bg-slate-900 text-white py-4 px-6 shadow">
+    <div class="max-w-4xl mx-auto flex items-center justify-between">
+      <div>
+        <div class="text-xs uppercase tracking-wider text-sky-400 font-semibold">Cổng Minh bạch Cộng đồng • TechShare Đồng Nai</div>
+        <h1 class="text-lg font-bold">Xác thực Vòng đời Thiết bị & Chống Thương mại hóa</h1>
+      </div>
+      <a href="/" class="text-sm bg-sky-600 hover:bg-sky-500 px-3 py-1.5 rounded-lg font-medium">← Về Trang chủ</a>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto p-6" id="app">
+    <div class="bg-white rounded-2xl shadow-sm border p-8 text-center text-slate-500">Đang tải hồ sơ thiết bị...</div>
+  </main>
+
+  <script>
+    const STATUS_LABELS = {
+      received: 'Bước 1: Đã tiếp nhận & Cấp QR',
+      lab_upgrade: 'Bước 3: Đang nâng cấp tại Phòng Lab (Hạng B)',
+      software_qa: 'Bước 4: Cài phần mềm giáo dục & Test tải 12h',
+      ready_to_donate: 'Bước 5: Sẵn sàng khớp nối trao tặng (Hạng A)',
+      delivered: 'Bước 6: Đã bàn giao học sinh',
+      ewaste: 'Hạng C: Rã xác lấy linh kiện (E-Waste)'
+    };
+
+    async function loadDevice() {
+      const parts = window.location.pathname.split('/').filter(Boolean);
+      const id = decodeURIComponent(parts[parts.length - 1] || '');
+      const app = document.getElementById('app');
+
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(id)}`);
+        if (!res.ok) throw new Error('Not found');
+        const d = await res.json();
+
+        const gradeColor = d.grade === 'A' ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+          : d.grade === 'B' ? 'bg-amber-100 text-amber-800 border-amber-300'
+          : d.grade === 'C' ? 'bg-rose-100 text-rose-800 border-rose-300'
+          : 'bg-slate-100 text-slate-700 border-slate-300';
+
+        app.innerHTML = `
+          <div class="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-4 mb-6 flex items-start gap-3">
+            <span class="text-xl">🛡️</span>
+            <div class="text-sm">
+              <strong>Cảnh báo Chống Thương mại hóa:</strong> Thiết bị mang mã <strong>${d.id}</strong> thuộc chương trình thiện nguyện cộng đồng <strong>TechShare Đồng Nai (DNTU)</strong>. Nghiêm cấm mua bán, cầm cố hoặc chuyển nhượng trái phép.
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border p-6 mb-6 grid md:grid-cols-3 gap-6">
+            <div class="md:col-span-2 space-y-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-900 text-white">${d.id}</span>
+                <span class="px-3 py-1 rounded-full text-xs font-bold border ${gradeColor}">
+                  ${d.grade ? `Hạng ${d.grade} — ${d.badge}` : 'Chưa phân hạng'}
+                </span>
+                <span class="px-3 py-1 rounded-full text-xs font-medium bg-sky-100 text-sky-800">
+                  ${STATUS_LABELS[d.status] || d.status}
+                </span>
+              </div>
+              <h2 class="text-2xl font-bold text-slate-900">${d.type} ${d.brand} ${d.model}</h2>
+              <div class="grid sm:grid-cols-2 gap-2 text-sm text-slate-700 pt-2">
+                <div><span class="text-slate-400">Số Serial:</span> <strong>${d.serialNumber || 'N/A'}</strong></div>
+                <div><span class="text-slate-400">Đơn vị quyên góp:</span> <strong>${d.donorName}</strong></div>
+                <div><span class="text-slate-400">Khu vực / KCN:</span> <strong>${d.donorZone}</strong></div>
+                <div><span class="text-slate-400">Cấu hình:</span> <strong>${d.hardware ? `${d.hardware.cpu || 'N/A'} • ${d.hardware.ramGb}GB RAM • ${d.hardware.storageType} ${d.hardware.storageGb}GB` : 'Chờ kiểm định'}</strong></div>
+              </div>
+
+              <div class="flex flex-wrap gap-3 pt-4">
+                ${d.nist ? `<a href="/api/devices/${d.id}/certificate.pdf" target="_blank" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg">📄 Tải Chứng nhận NIST SP 800-88 (PDF)</a>` : ''}
+                ${d.handover ? `<a href="/api/devices/${d.id}/handover.pdf" target="_blank" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold rounded-lg">📑 Tải Biên bản Bàn giao (PDF)</a>` : ''}
+              </div>
+            </div>
+            <div class="flex flex-col items-center justify-center border-t md:border-t-0 md:border-l pt-4 md:pt-0 md:pl-6">
+              <img src="/api/devices/${d.id}/qr" alt="QR ${d.id}" class="w-40 h-40 border rounded-xl p-2 bg-white shadow-sm" />
+              <div class="text-xs text-slate-500 mt-2 text-center">Quét QR để xác thực nguồn gốc</div>
+            </div>
+          </div>
+
+          ${d.nist ? `
+          <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 mb-6">
+            <div class="text-sm font-bold text-emerald-900 mb-1">✅ Đã xác thực Xóa dữ liệu an toàn chuẩn ${d.nist.standard}</div>
+            <div class="text-xs text-emerald-800 mb-2">Phương pháp: ${d.nist.method} • Chế độ: ${d.nist.mode} • Failsafe: Đạt</div>
+            <div class="bg-white border border-emerald-200 rounded-lg p-2.5 font-mono text-xs break-all text-slate-700">
+              SHA-256: ${d.nist.sha256}
+            </div>
+          </div>` : ''}
+
+          ${d.handover ? `
+          <div class="bg-sky-50 border border-sky-200 rounded-2xl p-5 mb-6">
+            <div class="text-sm font-bold text-sky-900 mb-1">🎓 Thông tin Bàn giao Học sinh thụ hưởng</div>
+            <div class="text-sm text-sky-900">Học sinh: <strong>${d.handover.studentName}</strong> • ${d.handover.school} (${d.handover.district})</div>
+            <div class="text-xs text-sky-700 mt-1">Biên bản: ${d.handover.handoverId} • Xác minh bởi: ${d.handover.verifiedBy}</div>
+          </div>` : ''}
+
+          <div class="bg-white rounded-2xl shadow-sm border p-6">
+            <h3 class="font-bold text-lg mb-4">Lịch sử Vòng đời Thiết bị (6 bước khép kín)</h3>
+            <ol class="relative border-l-2 border-sky-200 ml-3 space-y-5">
+              ${(d.history || []).map(h => `
+                <li class="ml-6">
+                  <span class="absolute -left-3 flex items-center justify-center w-6 h-6 bg-sky-600 text-white rounded-full text-xs font-bold">${h.step}</span>
+                  <div class="font-semibold text-slate-900">${h.title}</div>
+                  <div class="text-xs text-slate-400 mb-1">${new Date(h.time).toLocaleString('vi-VN')}</div>
+                  <div class="text-sm text-slate-600">${h.detail}</div>
+                </li>
+              `).join('')}
+            </ol>
+          </div>
+        `;
+      } catch (e) {
+        app.innerHTML = `<div class="bg-white rounded-2xl border p-8 text-center">
+          <div class="text-3xl mb-2">🔍</div>
+          <div class="font-bold text-lg">Không tìm thấy thiết bị "${id}"</div>
+          <p class="text-sm text-slate-500 mt-1">Vui lòng kiểm tra lại mã định danh trên tem QR.</p>
+          <a href="/" class="inline-block mt-4 px-4 py-2 bg-slate-900 text-white rounded-lg text-sm">Quay lại Cổng Minh bạch</a>
+        </div>`;
+      }
+    }
+    loadDevice();
+  </script>
+</body>
+</html>

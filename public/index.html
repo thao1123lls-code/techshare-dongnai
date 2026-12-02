@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TechShare Đồng Nai — Nền tảng SaaS Quản trị Vòng đời Thiết bị</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <!-- TOP NAVBAR -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-emerald-400 flex items-center justify-center font-black text-slate-950 text-lg">TS</div>
+        <div>
+          <div class="font-bold text-base leading-tight">TechShare Đồng Nai <span class="text-xs font-normal text-sky-400 ml-1">Node.js SaaS</span></div>
+          <div class="text-xs text-slate-400">Thu gom • Xóa NIST SP 800-88 • Phục hồi • Trao tặng Học sinh (DNTU)</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <a href="/agent.html" target="_blank" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-sky-300 border border-slate-700">
+          💻 Mở Giả lập Agent WinPE
+        </a>
+        <button id="authBtn" onclick="openAuthModal()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold">
+          🔐 Đăng nhập Kỹ thuật viên
+        </button>
+      </div>
+    </div>
+
+    <!-- 5 MODULE TABS -->
+    <nav class="bg-slate-800/90 border-t border-slate-700">
+      <div class="max-w-7xl mx-auto px-4 flex overflow-x-auto gap-1 py-1.5 text-sm">
+        <button onclick="switchTab('public')" id="tab-public" class="nav-tab px-4 py-2 rounded-lg font-medium whitespace-nowrap bg-sky-600 text-white">1. Cổng Minh bạch & QR</button>
+        <button onclick="switchTab('donor')" id="tab-donor" class="nav-tab px-4 py-2 rounded-lg font-medium whitespace-nowrap text-slate-300 hover:bg-slate-700">2. Cổng Quyên góp</button>
+        <button onclick="switchTab('tech')" id="tab-tech" class="nav-tab px-4 py-2 rounded-lg font-medium whitespace-nowrap text-slate-300 hover:bg-slate-700">3. Trung tâm Kỹ thuật (NIST)</button>
+        <button onclick="switchTab('matching')" id="tab-matching" class="nav-tab px-4 py-2 rounded-lg font-medium whitespace-nowrap text-slate-300 hover:bg-slate-700">4. Khớp nối & Bàn giao</button>
+        <button onclick="switchTab('esg')" id="tab-esg" class="nav-tab px-4 py-2 rounded-lg font-medium whitespace-nowrap text-slate-300 hover:bg-slate-700">5. Doanh nghiệp ESG / CSR</button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6">
+    <!-- ==================== TAB 1: CỔNG MINH BẠCH & TRA CỨU QR ==================== -->
+    <section id="sec-public" class="tab-sec space-y-6">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-4" id="kpiGrid"></div>
+
+      <!-- Tra cứu nhanh mã QR -->
+      <div class="bg-white rounded-2xl border shadow-sm p-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 class="font-bold text-lg">Tra cứu Vòng đời Thiết bị & Xác thực Chống Thương mại hóa</h2>
+            <p class="text-xs text-slate-500">Nhập mã định danh trên tem QR (VD: <code>TS-DN-2026-001</code>) để xem toàn bộ quy trình 6 bước và mã băm SHA-256.</p>
+          </div>
+          <div class="flex gap-2">
+            <input id="searchDeviceId" type="text" placeholder="Nhập mã TS-DN-2026-001..." class="px-3 py-2 border rounded-xl text-sm w-60" />
+            <button onclick="lookupDevice()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl">Tra cứu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl border shadow-sm p-5">
+          <h3 class="font-bold text-sm text-slate-700 mb-3">Phân loại Kỹ thuật Thiết bị (Hạng A / B / C)</h3>
+          <div class="h-60 flex items-center justify-center"><canvas id="gradeChart"></canvas></div>
+        </div>
+        <div class="bg-white rounded-2xl border shadow-sm p-5">
+          <h3 class="font-bold text-sm text-slate-700 mb-3">Phân bổ Hỗ trợ & Nhu cầu Học sinh tại Đồng Nai</h3>
+          <div class="h-60"><canvas id="districtChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Bảng danh sách thiết bị công khai -->
+      <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
+        <div class="p-4 border-b flex items-center justify-between">
+          <h3 class="font-bold">Sổ cái Minh bạch Thiết bị (Cập nhật thời gian thực)</h3>
+          <span class="text-xs text-slate-500">Bấm vào từng mã để xem trang QR công khai</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b">
+              <tr>
+                <th class="px-4 py-3">Mã QR</th>
+                <th class="px-4 py-3">Thiết bị</th>
+                <th class="px-4 py-3">Đơn vị Quyên góp</th>
+                <th class="px-4 py-3">Phân hạng</th>
+                <th class="px-4 py-3">Trạng thái Vòng đời</th>
+                <th class="px-4 py-3">Tài liệu</th>
+              </tr>
+            </thead>
+            <tbody id="publicDeviceTable" class="divide-y"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: CỔNG QUYÊN GÓP (DONOR PORTAL) ==================== -->
+    <section id="sec-donor" class="tab-sec hidden">
+      <div class="grid lg:grid-cols-5 gap-6">
+        <form id="donorForm" onsubmit="submitDonation(event)" class="lg:col-span-3 bg-white rounded-2xl border shadow-sm p-6 space-y-4">
+          <div>
+            <div class="text-xs font-bold uppercase text-sky-600">Bước 1 • Donor Portal</div>
+            <h2 class="text-xl font-bold">Đăng ký Quyên góp Thiết bị & Cấp mã QR Định danh</h2>
+            <p class="text-xs text-slate-500 mt-1">Dành cho Doanh nghiệp KCN (Amata, Biên Hòa 2, Long Thành, Nhơn Trạch...), Tổ chức và Cá nhân tại Đồng Nai.</p>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Loại thiết bị</label>
+              <select id="dType" class="w-full border rounded-xl px-3 py-2 text-sm">
+                <option>Laptop</option>
+                <option>Desktop</option>
+                <option>Máy tính bảng</option>
+                <option>Điện thoại thông minh</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Hãng sản xuất *</label>
+              <input id="dBrand" required placeholder="VD: Dell, HP, Lenovo..." class="w-full border rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Model thiết bị *</label>
+              <input id="dModel" required placeholder="VD: Latitude 5410, ProBook 450..." class="w-full border rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Số Serial (S/N)</label>
+              <input id="dSerial" placeholder="Tự sinh nếu để trống" class="w-full border rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold mb-1">Tên Doanh nghiệp / Cá nhân quyên góp *</label>
+              <input id="dDonorName" required placeholder="VD: Công ty TNHH ABC - KCN Amata" class="w-full border rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Phân loại nhà tài trợ</label>
+              <select id="dDonorType" class="w-full border rounded-xl px-3 py-2 text-sm">
+                <option>Doanh nghiệp KCN</option>
+                <option>Trường học / Tổ chức</option>
+                <option>Cá nhân</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Khu vực / KCN</label>
+              <input id="dDonorZone" value="KCN Amata, Biên Hòa" class="w-full border rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Email / SĐT liên hệ</label>
+              <input id="dContact" placeholder="Nhận Chứng nhận NIST & Báo cáo ESG" class="w-full border rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Trọng lượng ước tính (kg - tính E-Waste)</label>
+              <input id="dWeight" type="number" step="0.1" value="2.1" class="w-full border rounded-xl px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <button type="submit" class="w-full py-3 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl text-sm shadow">
+            ✅ Đăng ký Thiết bị & Sinh mã QR Định danh
+          </button>
+        </form>
+
+        <!-- Kết quả sinh QR thực tế -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border shadow-sm p-6 flex flex-col items-center justify-center text-center" id="qrResultBox">
+          <div class="text-4xl mb-3">🏷️</div>
+          <div class="font-bold text-slate-700">Tem Định danh QR Thiết bị</div>
+          <p class="text-xs text-slate-500 mt-1 max-w-xs">Sau khi đăng ký, hệ thống sẽ tự động cấp mã <code>TS-DN-2026-XXX</code> và tạo ảnh QR PNG thực tế để dán lên thân máy.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: TRUNG TÂM KỸ THUẬT NIST SP 800-88 ==================== -->
+    <section id="sec-tech" class="tab-sec hidden space-y-6">
+      <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 text-xs text-sky-900 flex flex-wrap items-center justify-between gap-2">
+        <span>⚠️ Các thao tác điều khiển Trạm Master, nhập USB, nâng cấp Lab và QA yêu cầu đăng nhập <strong>Kỹ thuật viên / Quản trị viên</strong> (Mật khẩu mặc định: <code>techshare123</code>).</span>
+        <a href="/agent.html" target="_blank" class="px-3 py-1 bg-sky-600 text-white rounded-lg font-semibold">Mở Trạm Giả lập WinPE Agent →</a>
+      </div>
+
+      <!-- Phương án A & Phương án B -->
+      <div class="grid lg:grid-cols-2 gap-6">
+        <!-- Phương án A: Mạng LAN PXE -->
+        <div class="bg-white rounded-2xl border shadow-sm p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold text-sky-600 uppercase">Bước 2 — Phương án A (100% Offline LAN)</div>
+              <h3 class="font-bold text-lg">Trạm Master Mạng LAN PXE (Socket.IO)</h3>
+            </div>
+            <span id="agentCountBadge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">0 máy ONLINE</span>
+          </div>
+          <p class="text-xs text-slate-500">Mở trang <a href="/agent.html" target="_blank" class="text-sky-600 underline">Giả lập Agent WinPE</a>, bấm <em>Kết nối vào Trạm Master</em> để thấy máy trạm hiện lên tại đây với Mã PIN và điều khiển <strong>1-Click</strong>.</p>
+          <div id="onlineAgentsList" class="space-y-3">
+            <div class="text-center py-6 text-xs text-slate-400 border border-dashed rounded-xl">Chưa có máy trạm WinPE nào kết nối...</div>
+          </div>
+        </div>
+
+        <!-- Phương án B: USB Tự hành -->
+        <div class="bg-white rounded-2xl border shadow-sm p-5 space-y-4">
+          <div>
+            <div class="text-xs font-bold text-amber-600 uppercase">Bước 2 — Phương án B (Data Convergence)</div>
+            <h3 class="font-bold text-lg">Đồng bộ Log từ USB Tự hành (TECHSHARE_LOGS)</h3>
+          </div>
+          <p class="text-xs text-slate-500">Cuối ngày, cắm USB 3.0 vào Laptop Master để nạp các tệp <code>.json</code> từ phân vùng NTFS <strong>TECHSHARE_LOGS</strong> lên Cloud Database và tự động sinh mã băm SHA-256.</p>
+          <div class="flex flex-wrap gap-2">
+            <a href="/api/usb/sample" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-semibold text-slate-800">⬇️ Tải file JSON mẫu (TECHSHARE_LOGS)</a>
+          </div>
+          <form onsubmit="importUsbLogs(event)" class="space-y-3 border-t pt-4">
+            <input id="usbFileInput" type="file" accept=".json" multiple class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-amber-100 file:text-amber-800 file:font-semibold" />
+            <button type="submit" class="w-full py-2.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl text-sm">
+              ☁️ Đồng bộ Dữ liệu USB lên Cloud Database
+            </button>
+          </form>
+          <div id="usbImportResult" class="text-xs"></div>
+        </div>
+      </div>
+
+      <!-- Bước 3 & Bước 4: Phòng Lab Nâng cấp & QA 12h -->
+      <div class="grid lg:grid-cols-2 gap-6">
+        <!-- Bước 3: Nâng cấp Hạng B -> A -->
+        <div class="bg-white rounded-2xl border shadow-sm p-5 space-y-4">
+          <div>
+            <div class="text-xs font-bold text-amber-600 uppercase">Bước 3 • Phòng Lab Phục hồi</div>
+            <h3 class="font-bold text-lg">Nâng cấp Phần cứng Thiết bị Hạng B (Tem Vàng → Hạng A)</h3>
+          </div>
+          <div id="labUpgradeList" class="space-y-3"></div>
+        </div>
+
+        <!-- Bước 4: Cài phần mềm giáo dục & Test tải 12h -->
+        <div class="bg-white rounded-2xl border shadow-sm p-5 space-y-4">
+          <div>
+            <div class="text-xs font-bold text-emerald-600 uppercase">Bước 4 • Cài đặt & Kiểm thử tải 12h</div>
+            <h3 class="font-bold text-lg">Checklist Phần mềm Giáo dục & Stress-Test 12 giờ</h3>
+          </div>
+          <div id="qaList" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: KHỚP NỐI HỌC SINH & BÀN GIAO ==================== -->
+    <section id="sec-matching" class="tab-sec hidden space-y-6">
+      <div class="grid lg:grid-cols-3 gap-6">
+        <!-- Form thêm hồ sơ học sinh -->
+        <form onsubmit="addStudent(event)" class="bg-white rounded-2xl border shadow-sm p-5 space-y-3">
+          <div class="text-xs font-bold text-sky-600 uppercase">Dữ liệu Tỉnh đoàn & Sở GD&ĐT</div>
+          <h3 class="font-bold text-lg">Thêm Hồ sơ Học sinh Khó khăn</h3>
+          <input id="sName" required placeholder="Họ và tên học sinh *" class="w-full border rounded-xl px-3 py-2 text-sm" />
+          <input id="sSchool" required placeholder="Trường học (VD: THCS Lộc Tấn) *" class="w-full border rounded-xl px-3 py-2 text-sm" />
+          <div class="grid grid-cols-2 gap-2">
+            <select id="sDistrict" class="border rounded-xl px-3 py-2 text-sm">
+              <option>Cẩm Mỹ</option>
+              <option>Định Quán</option>
+              <option>Tân Phú</option>
+              <option>Trảng Bom</option>
+              <option>Lộc Ninh</option>
+              <option>Vĩnh Cửu</option>
+              <option>TP. Biên Hòa</option>
+            </select>
+            <select id="sGrade" class="border rounded-xl px-3 py-2 text-sm">
+              <option>THCS</option>
+              <option>THPT</option>
+              <option>Tiểu học</option>
+            </select>
+          </div>
+          <select id="sCategory" class="w-full border rounded-xl px-3 py-2 text-sm">
+            <option>Hộ nghèo</option>
+            <option>Mồ côi</option>
+            <option>Dân tộc thiểu số</option>
+            <option>Hộ cận nghèo</option>
+            <option>Con em công nhân KCN</option>
+          </select>
+          <button type="submit" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm">
+            ➕ Lưu Hồ sơ Học sinh
+          </button>
+        </form>
+
+        <!-- Recipient Matching Engine -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border shadow-sm p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-emerald-600 uppercase">Bước 5 & 6 • Recipient Matching Engine</div>
+              <h3 class="font-bold text-lg">Thuật toán Khớp nối Thông minh & Bàn giao</h3>
+            </div>
+            <button onclick="runMatching()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-sm shadow">
+              ⚡ Chạy Thuật toán Khớp nối Tự động
+            </button>
+          </div>
+          <div id="matchingProposals" class="space-y-3 text-sm text-slate-500">
+            Bấm <strong>Chạy Thuật toán Khớp nối Tự động</strong> để hệ thống ghép các thiết bị Hạng A sẵn sàng với học sinh đã duyệt có điểm ưu tiên cao nhất.
+          </div>
+        </div>
+      </div>
+
+      <!-- Danh sách học sinh -->
+      <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
+        <div class="p-4 border-b font-bold">Danh sách Hồ sơ Học sinh Khó khăn Đồng Nai</div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b">
+              <tr>
+                <th class="px-4 py-3">Mã HS</th>
+                <th class="px-4 py-3">Họ và tên</th>
+                <th class="px-4 py-3">Trường / Huyện</th>
+                <th class="px-4 py-3">Hoàn cảnh</th>
+                <th class="px-4 py-3">Điểm ưu tiên</th>
+                <th class="px-4 py-3">Trạng thái</th>
+                <th class="px-4 py-3">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="studentsTable" class="divide-y"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: DOANH NGHIỆP ESG / CSR ==================== -->
+    <section id="sec-esg" class="tab-sec hidden space-y-6">
+      <div class="bg-gradient-to-r from-slate-900 to-sky-900 text-white rounded-2xl p-6">
+        <div class="text-xs uppercase tracking-wider text-sky-300 font-bold">Corporate ESG / CSR Dashboard</div>
+        <h2 class="text-2xl font-bold mt-1">Báo cáo Tác động Môi trường & Chứng nhận Xóa Dữ liệu NIST SP 800-88</h2>
+        <p class="text-sm text-slate-300 mt-1">Cung cấp số liệu E-Waste giảm thiểu, lượng CO2 tiết kiệm và Chứng nhận Xóa dữ liệu PDF có mã băm SHA-256 phục vụ kiểm toán ESG cho doanh nghiệp KCN Đồng Nai.</p>
+      </div>
+      <div id="esgCards" class="space-y-4"></div>
+    </section>
+  </main>
+
+  <!-- MODAL ĐĂNG NHẬP QUẢN TRỊ -->
+  <div id="authModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl">
+      <h3 class="font-bold text-lg">Đăng nhập Quản trị / Kỹ thuật viên</h3>
+      <p class="text-xs text-slate-500">Mật khẩu mặc định khi chạy local: <code>techshare123</code> (cấu hình qua biến môi trường <code>ADMIN_PASSWORD</code>).</p>
+      <input id="adminPassInput" type="password" value="techshare123" class="w-full border rounded-xl px-3 py-2 text-sm" placeholder="Nhập mật khẩu quản trị..." />
+      <div class="flex justify-end gap-2">
+        <button onclick="closeAuthModal()" class="px-4 py-2 text-sm text-slate-600">Hủy</button>
+        <button onclick="doLogin()" class="px-4 py-2 bg-sky-600 text-white rounded-xl text-sm font-bold">Đăng nhập</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let authToken = localStorage.getItem('ts_token') || '';
+    let devicesCache = [];
+    let studentsCache = [];
+    let gradeChart = null;
+    let districtChart = null;
+    const socket = io();
+
+    const STATUS_BADGE = {
+      received: ['Bước 1: Tiếp nhận', 'bg-slate-100 text-slate-700'],
+      lab_upgrade: ['Bước 3: Nâng cấp Lab', 'bg-amber-100 text-amber-800'],
+      software_qa: ['Bước 4: Cài PM & Test 12h', 'bg-indigo-100 text-indigo-800'],
+      ready_to_donate: ['Bước 5: Sẵn sàng trao tặng', 'bg-emerald-100 text-emerald-800'],
+      delivered: ['Bước 6: Đã bàn giao', 'bg-sky-100 text-sky-800'],
+      ewaste: ['Hạng C: E-Waste', 'bg-rose-100 text-rose-800']
+    };
+
+    function authHeaders(extra = {}) {
+      return authToken ? { ...extra, Authorization: `Bearer ${authToken}` } : extra;
+    }
+
+    function updateAuthUI() {
+      const btn = document.getElementById('authBtn');
+      if (authToken) {
+        btn.textContent = '✅ Đã đăng nhập Kỹ thuật viên';
+        btn.className = 'px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold';
+      } else {
+        btn.textContent = '🔐 Đăng nhập Kỹ thuật viên';
+        btn.className = 'px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold';
+      }
+    }
+
+    function openAuthModal() { document.getElementById('authModal').classList.remove('hidden'); }
+    function closeAuthModal() { document.getElementById('authModal').classList.add('hidden'); }
+
+    async function doLogin() {
+      const password = document.getElementById('adminPassInput').value;
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Sai mật khẩu');
+      authToken = data.token;
+      localStorage.setItem('ts_token', authToken);
+      updateAuthUI();
+      closeAuthModal();
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-sec').forEach(s => s.classList.add('hidden'));
+      document.getElementById('sec-' + tab).classList.remove('hidden');
+      document.querySelectorAll('.nav-tab').forEach(b => {
+        b.className = 'nav-tab px-4 py-2 rounded-lg font-medium whitespace-nowrap text-slate-300 hover:bg-slate-700';
+      });
+      document.getElementById('tab-' + tab).className = 'nav-tab px-4 py-2 rounded-lg font-medium whitespace-nowrap bg-sky-600 text-white';
+      if (tab === 'esg') loadEsg();
+    }
+
+    function lookupDevice() {
+      const id = document.getElementById('searchDeviceId').value.trim();
+      if (!id) return alert('Vui lòng nhập mã thiết bị (VD: TS-DN-2026-001)');
+      window.open(`/device/${encodeURIComponent(id)}`, '_blank');
+    }
+
+    async function refreshAll() {
+      const [sumRes, devRes, stuRes] = await Promise.all([
+        fetch('/api/public/summary'),
+        fetch('/api/devices'),
+        fetch('/api/students')
+      ]);
+      const summary = await sumRes.json();
+      devicesCache = await devRes.json();
+      studentsCache = await stuRes.json();
+
+      renderKpis(summary);
+      renderCharts(summary);
+      renderPublicDevices();
+      renderLabAndQa();
+      renderStudents();
+    }
+
+    function renderKpis(sum) {
+      const k = sum.kpis;
+      const items = [
+        ['Tổng thiết bị tiếp nhận', k.totalDevices, 'máy', 'text-slate-900'],
+        ['Đã bàn giao học sinh', k.deliveredCount, 'máy', 'text-sky-600'],
+        ['Chứng nhận NIST 800-88', k.nistCertifiedCount, 'máy', 'text-emerald-600'],
+        ['E-Waste giảm thiểu', k.ewasteSavedKg, 'kg', 'text-amber-600'],
+        ['CO2 ước tính tiết kiệm', k.co2SavedKg, 'kg CO2e', 'text-teal-600']
+      ];
+      document.getElementById('kpiGrid').innerHTML = items.map(([label, val, unit, color]) => `
+        <div class="bg-white rounded-2xl border shadow-sm p-4">
+          <div class="text-xs text-slate-500">${label}</div>
+          <div class="text-2xl font-black ${color} mt-1">${val} <span class="text-xs font-normal text-slate-400">${unit}</span></div>
+        </div>
+      `).join('');
+    }
+
+    function renderCharts(sum) {
+      const gCtx = document.getElementById('gradeChart').getContext('2d');
+      if (gradeChart) gradeChart.destroy();
+      gradeChart = new Chart(gCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['Hạng A (Tem Xanh)', 'Hạng B (Tem Vàng)', 'Hạng C (E-Waste)', 'Chờ kiểm định'],
+          datasets: [{
+            data: [sum.gradeCounts.A, sum.gradeCounts.B, sum.gradeCounts.C, sum.gradeCounts.pending],
+            backgroundColor: ['#10b981', '#f59e0b', '#f43f5e', '#94a3b8']
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+
+      const dCtx = document.getElementById('districtChart').getContext('2d');
+      if (districtChart) districtChart.destroy();
+      districtChart = new Chart(dCtx, {
+        type: 'bar',
+        data: {
+          labels: Object.keys(sum.districtCounts),
+          datasets: [{
+            label: 'Hồ sơ / Thiết bị tại địa bàn',
+            data: Object.values(sum.districtCounts),
+            backgroundColor: '#0284c7',
+            borderRadius: 6
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+    }
+
+    function renderPublicDevices() {
+      document.getElementById('publicDeviceTable').innerHTML = devicesCache.map(d => {
+        const [stLabel, stCls] = STATUS_BADGE[d.status] || [d.status, 'bg-slate-100'];
+        const gCls = d.grade === 'A' ? 'bg-emerald-100 text-emerald-800' : d.grade === 'B' ? 'bg-amber-100 text-amber-800' : d.grade === 'C' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-500';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-mono font-bold text-sky-700">
+              <a href="/device/${d.id}" target="_blank" class="hover:underline">${d.id}</a>
+            </td>
+            <td class="px-4 py-3">
+              <div class="font-semibold">${d.brand} ${d.model}</div>
+              <div class="text-xs text-slate-400">${d.type} • ${d.hardware ? `${d.hardware.ramGb}GB RAM / ${d.hardware.storageType} ${d.hardware.storageGb}GB` : 'Chờ đo cấu hình'}</div>
+            </td>
+            <td class="px-4 py-3">
+              <div class="text-xs font-medium">${d.donorName}</div>
+              <div class="text-xs text-slate-400">${d.donorZone}</div>
+            </td>
+            <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-bold ${gCls}">${d.grade ? `Hạng ${d.grade}` : 'Chờ'}</span></td>
+            <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-medium ${stCls}">${stLabel}</span></td>
+            <td class="px-4 py-3 space-x-2 text-xs">
+              <a href="/device/${d.id}" target="_blank" class="text-sky-600 font-semibold hover:underline">QR</a>
+              ${d.nist ? `<a href="/api/devices/${d.id}/certificate.pdf" target="_blank" class="text-emerald-600 font-semibold hover:underline">NIST PDF</a>` : ''}
+              ${d.handover ? `<a href="/api/devices/${d.id}/handover.pdf" target="_blank" class="text-indigo-600 font-semibold hover:underline">Biên bản</a>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ==================== DONOR FORM ====================
+    async function submitDonation(e) {
+      e.preventDefault();
+      const payload = {
+        type: document.getElementById('dType').value,
+        brand: document.getElementById('dBrand').value,
+        model: document.getElementById('dModel').value,
+        serialNumber: document.getElementById('dSerial').value,
+        donorName: document.getElementById('dDonorName').value,
+        donorType: document.getElementById('dDonorType').value,
+        donorZone: document.getElementById('dDonorZone').value,
+        donorContact: document.getElementById('dContact').value,
+        weightKg: document.getElementById('dWeight').value
+      };
+      const res = await fetch('/api/devices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error);
+
+      document.getElementById('qrResultBox').innerHTML = `
+        <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold mb-2">ĐÃ CẤP MÃ ĐỊNH DANH</span>
+        <div class="text-xl font-mono font-black text-slate-900">${data.device.id}</div>
+        <div class="text-xs text-slate-500 mb-3">${data.device.brand} ${data.device.model}</div>
+        <img src="${data.qrDataUrl}" class="w-48 h-48 border rounded-xl p-2 bg-white shadow-sm mb-3" />
+        <div class="flex flex-wrap justify-center gap-2">
+          <a href="/api/devices/${data.device.id}/qr" download="QR-${data.device.id}.png" class="px-3 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold">⬇️ Tải QR PNG</a>
+          <a href="/device/${data.device.id}" target="_blank" class="px-3 py-2 bg-sky-600 text-white rounded-lg text-xs font-semibold">🔍 Xem trang QR</a>
+        </div>
+      `;
+      document.getElementById('donorForm').reset();
+      refreshAll();
+    }
+
+    // ==================== SOCKET.IO MASTER HUB ====================
+    socket.on('master:agents', (agents) => {
+      document.getElementById('agentCountBadge').textContent = `${agents.length} máy ONLINE`;
+      const container = document.getElementById('onlineAgentsList');
+      if (agents.length === 0) {
+        container.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 border border-dashed rounded-xl">Chưa có máy trạm WinPE nào kết nối...</div>`;
+        return;
+      }
+
+      const candidateDevices = devicesCache.filter(d => d.status === 'received' || !d.nist);
+      const optionsHtml = (candidateDevices.length ? candidateDevices : devicesCache).map(d =>
+        `<option value="${d.id}">${d.id} — ${d.brand} ${d.model}</option>`
+      ).join('');
+
+      container.innerHTML = agents.map(a => `
+        <div class="border rounded-xl p-3 bg-slate-50 space-y-2">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="font-mono font-bold text-sm text-sky-700">PIN: ${a.pin}</span>
+              <span class="text-xs text-slate-500 ml-2">${a.hostname} (${a.ip})</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">${a.status}</span>
+          </div>
+          <div class="text-xs text-slate-600">${a.stage}</div>
+          <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+            <div class="bg-sky-600 h-2 transition-all" style="width:${a.progress}%"></div>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <select id="dev-${a.socketId}" class="border rounded-lg px-2 py-1.5 text-xs flex-1 bg-white">${optionsHtml}</select>
+            <button onclick="startPxeWipe('${a.socketId}')" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-bold">
+              ⚡ 1-Click Xóa NIST
+            </button>
+          </div>
+        </div>
+      `).join('');
+    });
+
+    socket.on('master:error', (err) => alert(err.message));
+    socket.on('db:updated', () => refreshAll());
+
+    function startPxeWipe(socketId) {
+      if (!authToken) return openAuthModal();
+      const deviceId = document.getElementById(`dev-${socketId}`).value;
+      socket.emit('master:start-wipe', {
+        socketId,
+        deviceId,
+        method: 'Purge (NVMe Cryptographic Erase)',
+        token: authToken
+      });
+    }
+
+    async function importUsbLogs(e) {
+      e.preventDefault();
+      if (!authToken) return openAuthModal();
+      const input = document.getElementById('usbFileInput');
+      if (!input.files.length) return alert('Vui lòng chọn file JSON từ USB.');
+      const fd = new FormData();
+      for (const f of input.files) fd.append('logs', f);
+      const res = await fetch('/api/usb/import', { method: 'POST', headers: authHeaders(), body: fd });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error);
+      document.getElementById('usbImportResult').innerHTML = `
+        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+          ✅ Đã đồng bộ thành công <strong>${data.imported}</strong> bản ghi từ USB!
+          ${data.results.map(r => `<div class="font-mono mt-1">• ${r.deviceId}: Hạng ${r.grade} (${r.badge}) — SHA256: ${(r.sha256||'').slice(0,16)}...</div>`).join('')}
+        </div>
+      `;
+      refreshAll();
+    }
+
+    // ==================== LAB UPGRADE & QA 12H ====================
+    function renderLabAndQa() {
+      const labDevs = devicesCache.filter(d => d.status === 'lab_upgrade');
+      document.getElementById('labUpgradeList').innerHTML = labDevs.length === 0
+        ? '<div class="text-xs text-slate-400 py-4 text-center border border-dashed rounded-xl">Không có thiết bị Hạng B đang chờ nâng cấp.</div>'
+        : labDevs.map(d => `
+          <div class="border rounded-xl p-3 bg-amber-50/50 space-y-2">
+            <div class="font-bold text-sm">${d.id} — ${d.brand} ${d.model}</div>
+            <div class="text-xs text-slate-600">Hiện tại: RAM ${d.hardware?.ramGb || 4}GB • ${d.hardware?.storageType || 'HDD'} ${d.hardware?.storageGb || 500}GB • Pin chai ${d.hardware?.batteryWear ?? 50}%</div>
+            <div class="grid grid-cols-3 gap-2">
+              <input id="up-ram-${d.id}" type="number" value="8" class="border rounded-lg px-2 py-1 text-xs" placeholder="RAM GB" />
+              <input id="up-ssd-${d.id}" type="number" value="256" class="border rounded-lg px-2 py-1 text-xs" placeholder="SSD GB" />
+              <input id="up-bat-${d.id}" type="number" value="15" class="border rounded-lg px-2 py-1 text-xs" placeholder="Pin chai %" />
+            </div>
+            <button onclick="upgradeDevice('${d.id}')" class="w-full py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold">
+              🔧 Xác nhận Nâng cấp lên Chuẩn Hạng A
+            </button>
+          </div>
+        `).join('');
+
+      const qaDevs = devicesCache.filter(d => d.status === 'software_qa');
+      document.getElementById('qaList').innerHTML = qaDevs.length === 0
+        ? '<div class="text-xs text-slate-400 py-4 text-center border border-dashed rounded-xl">Không có thiết bị Hạng A nào đang chờ cài phần mềm & Test 12h.</div>'
+        : qaDevs.map(d => `
+          <div class="border rounded-xl p-3 bg-emerald-50/50 space-y-2">
+            <div class="font-bold text-sm">${d.id} — ${d.brand} ${d.model} (Hạng A)</div>
+            <div class="grid grid-cols-2 gap-1 text-xs">
+              <label><input type="checkbox" id="qa-os-${d.id}" checked /> Cài Hệ điều hành</label>
+              <label><input type="checkbox" id="qa-edu-${d.id}" checked /> Phần mềm học trực tuyến</label>
+              <label><input type="checkbox" id="qa-br-${d.id}" checked /> Trình duyệt web an toàn</label>
+              <label><input type="checkbox" id="qa-off-${d.id}" checked /> Văn phòng mở (LibreOffice)</label>
+              <label><input type="checkbox" id="qa-av-${d.id}" checked /> Diệt virus bản quyền/mở</label>
+              <label class="font-bold text-emerald-700"><input type="checkbox" id="qa-12h-${d.id}" checked /> Kiểm thử tải liên tục 12h</label>
+            </div>
+            <button onclick="completeQa('${d.id}')" class="w-full py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold">
+              ✅ Hoàn tất Bước 4 → Sẵn sàng Trao tặng
+            </button>
+          </div>
+        `).join('');
+    }
+
+    async function upgradeDevice(id) {
+      if (!authToken) return openAuthModal();
+      const res = await fetch(`/api/devices/${id}/upgrade`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          ramGb: document.getElementById(`up-ram-${id}`).value,
+          storageType: 'SSD',
+          storageGb: document.getElementById(`up-ssd-${id}`).value,
+          batteryWear: document.getElementById(`up-bat-${id}`).value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error);
+      refreshAll();
+    }
+
+    async function completeQa(id) {
+      if (!authToken) return openAuthModal();
+      const res = await fetch(`/api/devices/${id}/qa`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          osInstalled: document.getElementById(`qa-os-${id}`).checked,
+          onlineLearningApps: document.getElementById(`qa-edu-${id}`).checked,
+          safeBrowser: document.getElementById(`qa-br-${id}`).checked,
+          openOffice: document.getElementById(`qa-off-${id}`).checked,
+          antivirus: document.getElementById(`qa-av-${id}`).checked,
+          stressTest12h: document.getElementById(`qa-12h-${id}`).checked
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error);
+      refreshAll();
+    }
+
+    // ==================== STUDENTS & MATCHING ====================
+    function renderStudents() {
+      document.getElementById('studentsTable').innerHTML = studentsCache.map(s => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 font-mono font-bold text-xs">${s.id}</td>
+          <td class="px-4 py-3 font-semibold">${s.fullName}</td>
+          <td class="px-4 py-3 text-xs">${s.school} • <strong>${s.district}</strong> (${s.gradeLevel})</td>
+          <td class="px-4 py-3 text-xs">${s.category}</td>
+          <td class="px-4 py-3 font-bold text-sky-700">${s.priorityScore}/100</td>
+          <td class="px-4 py-3 text-xs">
+            ${s.status === 'delivered' ? `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-semibold">Đã nhận ${s.matchedDeviceId}</span>`
+              : s.status === 'approved' ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">Đã duyệt</span>`
+              : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">Chờ duyệt</span>`}
+          </td>
+          <td class="px-4 py-3 text-xs">
+            ${s.status === 'pending' ? `<button onclick="approveStudent('${s.id}')" class="px-2.5 py-1 bg-emerald-600 text-white rounded-lg font-semibold">Duyệt hồ sơ</button>` : ''}
+            ${s.matchedDeviceId ? `<a href="/api/devices/${s.matchedDeviceId}/handover.pdf" target="_blank" class="text-sky-600 font-semibold hover:underline">Biên bản PDF</a>` : ''}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function addStudent(e) {
+      e.preventDefault();
+      if (!authToken) return openAuthModal();
+      const res = await fetch('/api/students', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          fullName: document.getElementById('sName').value,
+          school: document.getElementById('sSchool').value,
+          district: document.getElementById('sDistrict').value,
+          gradeLevel: document.getElementById('sGrade').value,
+          category: document.getElementById('sCategory').value,
+          hasDevice: false
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error);
+      e.target.reset();
+      refreshAll();
+    }
+
+    async function approveStudent(id) {
+      if (!authToken) return openAuthModal();
+      const res = await fetch(`/api/students/${id}/approve`, { method: 'POST', headers: authHeaders() });
+      if (!res.ok) return alert((await res.json()).error);
+      refreshAll();
+    }
+
+    async function runMatching() {
+      if (!authToken) return openAuthModal();
+      const res = await fetch('/api/matching/run', { method: 'POST', headers: authHeaders() });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error);
+
+      const box = document.getElementById('matchingProposals');
+      if (!data.proposals.length) {
+        box.innerHTML = `<div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">Hiện chưa có cặp ghép khả dụng (cần đồng thời có Học sinh trạng thái <strong>Đã duyệt</strong> và Thiết bị <strong>Hạng A Sẵn sàng trao tặng</strong>).</div>`;
+        return;
+      }
+
+      box.innerHTML = data.proposals.map(p => `
+        <div class="border border-emerald-200 bg-emerald-50/60 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-slate-900">🎓 ${p.studentName} (${p.school}, ${p.district}) ⇄ 💻 ${p.deviceId} (${p.deviceName})</div>
+            <div class="text-xs text-slate-600 mt-1">${p.deviceSpec} • ${p.reason}</div>
+          </div>
+          <button onclick="confirmHandover('${p.studentId}', '${p.deviceId}')" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold whitespace-nowrap">
+            🤝 Xác nhận Bàn giao & Xuất Biên bản
+          </button>
+        </div>
+      `).join('');
+    }
+
+    async function confirmHandover(studentId, deviceId) {
+      if (!authToken) return openAuthModal();
+      const res = await fetch('/api/matching/confirm', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ studentId, deviceId })
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error);
+      alert(`Bàn giao thành công! Số biên bản: ${data.handoverId}`);
+      window.open(`/api/devices/${deviceId}/handover.pdf`, '_blank');
+      document.getElementById('matchingProposals').innerHTML = '';
+      refreshAll();
+    }
+
+    // ==================== ESG / CSR ====================
+    async function loadEsg() {
+      const res = await fetch('/api/esg/report');
+      const list = await res.json();
+      document.getElementById('esgCards').innerHTML = list.map(g => `
+        <div class="bg-white rounded-2xl border shadow-sm p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3 mb-3">
+            <div>
+              <div class="font-bold text-lg text-slate-900">${g.donorName}</div>
+              <div class="text-xs text-slate-500">${g.donorType} • ${g.donorZone}</div>
+            </div>
+            <div class="flex gap-3 text-center">
+              <div class="bg-slate-50 px-3 py-1.5 rounded-xl border"><div class="text-xs text-slate-400">Thiết bị</div><div class="font-bold">${g.totalDevices}</div></div>
+              <div class="bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200"><div class="text-xs text-emerald-700">E-Waste giảm</div><div class="font-bold text-emerald-700">${g.ewasteKg} kg</div></div>
+              <div class="bg-sky-50 px-3 py-1.5 rounded-xl border border-sky-200"><div class="text-xs text-sky-700">CO2 tiết kiệm</div><div class="font-bold text-sky-700">${g.co2Kg} kg</div></div>
+            </div>
+          </div>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            ${g.devices.map(d => `
+              <div class="border rounded-xl p-3 text-xs flex items-center justify-between bg-slate-50">
+                <div>
+                  <div class="font-mono font-bold text-slate-800">${d.id}</div>
+                  <div class="text-slate-500">${d.name}</div>
+                </div>
+                ${d.hasCert
+                  ? `<a href="/api/devices/${d.id}/certificate.pdf" target="_blank" class="px-2.5 py-1.5 bg-emerald-600 text-white rounded-lg font-semibold">📄 Chứng nhận NIST</a>`
+                  : `<span class="text-slate-400">Chờ xóa NIST</span>`}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    updateAuthUI();
+    refreshAll();
+  </script>
+</body>
+</html>
